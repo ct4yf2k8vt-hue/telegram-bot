@@ -1,7 +1,7 @@
 # ==============================================================================
 # SPOT AKIS TERMINALI - 7/24 RENDER BOT.PY (WEB AYARLARIYLA OTOMATIK URETILDI)
-# Uretim: 22:58:34 · Rev #15
-# Aktif Motorlar: AI(BOTH,15dk)
+# Uretim: 23:15:48 · Rev #3
+# Aktif Motorlar: Volatilite(1h, Tumu) | AI(BOTH,15dk)
 # Oto Futures (PASIF · 3x · Yon:BOTH · $25 · TP +%5 / SL -%10): Secili Yok
 # ==============================================================================
 import asyncio
@@ -48,7 +48,7 @@ DEFAULT_STRATEGY_CONFIG: Dict[str, Any] = {
     "ma200ShortEnabled": True,
     "ma200Timeframe": "4h",
     "ma200Period": 200,
-    "volatilityEnabled": False,
+    "volatilityEnabled": True,
     "volatilityTimeframes": ["1h"],
     "volatilityMajorOnly": False,
     "volatilityMajorCoins": [
@@ -138,9 +138,9 @@ DEFAULT_STRATEGY_CONFIG: Dict[str, Any] = {
     "adxLongEnabled": True,
     "adxShortEnabled": True,
     "adxCooldownMin": 30,
-    "hourlyGainersReportEnabled": False,
-    "dailyWinnerReportEnabled": False,
-    "top24SummaryReportEnabled": False,
+    "hourlyGainersReportEnabled": True,
+    "dailyWinnerReportEnabled": True,
+    "top24SummaryReportEnabled": True,
     "phonePushEnabled": False,
     "phonePushTopic": "",
     "autoTradeEngines": {
