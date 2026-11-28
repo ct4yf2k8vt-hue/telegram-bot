@@ -1,8 +1,8 @@
 # ==============================================================================
 # SPOT AKIS TERMINALI - 7/24 RENDER BOT.PY (WEB AYARLARIYLA OTOMATIK URETILDI)
-# Uretim: 19:05:40 · Rev #5
-# Aktif Motorlar: Volatilite(15m,1h, Tumu) | AI(BOTH,15dk)
-# Oto Futures (AKTIF · 3x · Yon:BOTH · $25 · TP +%5 / SL -%10): AI_MARKET, TICKER_1_5
+# Uretim: 22:56:24 · Rev #12
+# Aktif Motorlar: AI(BOTH,15dk) | Ticker1.5(BOTH,±%3)
+# Oto Futures (PASIF · 3x · Yon:BOTH · $25 · TP +%5 / SL -%10): Secili Yok
 # ==============================================================================
 import asyncio
 import base64
@@ -48,8 +48,8 @@ DEFAULT_STRATEGY_CONFIG: Dict[str, Any] = {
     "ma200ShortEnabled": True,
     "ma200Timeframe": "4h",
     "ma200Period": 200,
-    "volatilityEnabled": True,
-    "volatilityTimeframes": ["15m", "1h"],
+    "volatilityEnabled": False,
+    "volatilityTimeframes": ["1h"],
     "volatilityMajorOnly": False,
     "volatilityMajorCoins": [
         "BTC",
@@ -74,7 +74,7 @@ DEFAULT_STRATEGY_CONFIG: Dict[str, Any] = {
     "volatilityLongEnabled": True,
     "volatilityShortEnabled": True,
     "patternsEnabled": False,
-    "patternTimeframes": ["15m"],
+    "patternTimeframes": ["15m", "1h", "4h", "1d"],
     "enabledPatterns": {
         "DOUBLE_BOTTOM": True,
         "DOUBLE_TOP": True,
@@ -86,7 +86,7 @@ DEFAULT_STRATEGY_CONFIG: Dict[str, Any] = {
     },
     "patternMinHeightPct": 1.2,
     "bollingerEnabled": False,
-    "bollingerTimeframes": ["15m"],
+    "bollingerTimeframes": ["15m", "1h", "4h"],
     "bollingerPeriod": 20,
     "bollingerStdDev": 2,
     "bollingerLongEnabled": True,
@@ -126,9 +126,9 @@ DEFAULT_STRATEGY_CONFIG: Dict[str, Any] = {
     "growthDcaSizeScale": 2,
     "growthDcaMinVolUsdt": 300000,
     "growthDcaCooldownMin": 60,
-    "priceTicker15Enabled": False,
+    "priceTicker15Enabled": True,
     "priceTicker15Direction": "BOTH",
-    "priceTicker15ThresholdPct": 1.5,
+    "priceTicker15ThresholdPct": 3,
     "priceTicker15CooldownMin": 1,
     "priceTicker15MinVolUsdt": 0,
     "adxTrendEnabled": False,
@@ -138,9 +138,9 @@ DEFAULT_STRATEGY_CONFIG: Dict[str, Any] = {
     "adxLongEnabled": True,
     "adxShortEnabled": True,
     "adxCooldownMin": 30,
-    "hourlyGainersReportEnabled": True,
-    "dailyWinnerReportEnabled": True,
-    "top24SummaryReportEnabled": True,
+    "hourlyGainersReportEnabled": False,
+    "dailyWinnerReportEnabled": False,
+    "top24SummaryReportEnabled": False,
     "phonePushEnabled": False,
     "phonePushTopic": "",
     "autoTradeEngines": {
@@ -154,11 +154,11 @@ DEFAULT_STRATEGY_CONFIG: Dict[str, Any] = {
         "BOLLINGER": False,
         "ICHIMOKU": False,
         "SUPERTREND": False,
-        "AI_MARKET": True,
+        "AI_MARKET": False,
         "MULTI_EXCHANGE": False,
         "BIG_PUMP": False,
         "GROWTH_DCA": False,
-        "TICKER_1_5": True,
+        "TICKER_1_5": False,
         "ADX_TREND": False,
     },
 }
@@ -166,7 +166,7 @@ DEFAULT_STRATEGY_CONFIG: Dict[str, Any] = {
 STRATEGY_CONFIG: Dict[str, Any] = copy.deepcopy(DEFAULT_STRATEGY_CONFIG)
 
 DEFAULT_AUTO_TRADE: Dict[str, Any] = {
-    "enabled": True,
+    "enabled": False,
     "mode": "PAPER",
     "directionMode": "BOTH",
     "leverage": 3,
@@ -175,7 +175,7 @@ DEFAULT_AUTO_TRADE: Dict[str, Any] = {
     "slPct": 10,
     "maxOpenTrades": 9999,
     "rsiMin": 70,
-    "notifyPaperTelegram": True,
+    "notifyPaperTelegram": False,
 }
 
 AUTO_TRADE: Dict[str, Any] = copy.deepcopy(DEFAULT_AUTO_TRADE)
