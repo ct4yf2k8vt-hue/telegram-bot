@@ -1,7 +1,7 @@
 # ==============================================================================
 # SPOT AKIS TERMINALI - 7/24 RENDER BOT.PY (WEB AYARLARIYLA OTOMATIK URETILDI)
-# Uretim: 22:56:24 · Rev #12
-# Aktif Motorlar: AI(BOTH,15dk) | Ticker1.5(BOTH,±%3)
+# Uretim: 22:58:34 · Rev #15
+# Aktif Motorlar: AI(BOTH,15dk)
 # Oto Futures (PASIF · 3x · Yon:BOTH · $25 · TP +%5 / SL -%10): Secili Yok
 # ==============================================================================
 import asyncio
@@ -126,7 +126,7 @@ DEFAULT_STRATEGY_CONFIG: Dict[str, Any] = {
     "growthDcaSizeScale": 2,
     "growthDcaMinVolUsdt": 300000,
     "growthDcaCooldownMin": 60,
-    "priceTicker15Enabled": True,
+    "priceTicker15Enabled": False,
     "priceTicker15Direction": "BOTH",
     "priceTicker15ThresholdPct": 3,
     "priceTicker15CooldownMin": 1,
