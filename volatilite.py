@@ -1,8 +1,8 @@
 # ==============================================================================
 # CRYPTO RADAR - SECMELI (SADECE TIKLI OLANLAR) TELEGRAM BOTU
-# Uretim: 23:34:31 · Üretim #2
+# Uretim: 16:05:04 · Üretim #8
 # Mod: YALNIZCA SECILI (TIKLI) BILDIRIMLER
-# Aktif Maddeler: Gunun Kazanani (21:00 TR) | Kapanan Islemler (TP/SL/Manuel) | Acilan Islemler | Ayni Coinden 5 Sinyal | Saatlik 24s En Yuksekler | 23:00 TR TOP 24 | Piyasa Nabzi | Binance Haber/Listeleme | Stratejiler (Anormal Volatilite, Yapay Zeka (AI), Tum Borsalar Capraz, Binance Futures RSI (80+/20-))
+# Aktif Maddeler: Gunun Kazanani (21:00 TR) | Kapanan Islemler (TP/SL/Manuel) | Acilan Islemler | Ayni Coinden 5 Sinyal | Saatlik 24s En Yuksekler | 23:00 TR TOP 24 | Piyasa Nabzi | Binance Haber/Listeleme | Stratejiler (Secili Motor Yok)
 # ==============================================================================
 import json
 import os
@@ -29,7 +29,7 @@ NOTIFY_COIN_FIVE_ALERT = True
 NOTIFY_MARKET_PULSE = True
 NOTIFY_BINANCE_NEWS = True
 NOTIFY_SIGNALS_ENABLED = True
-ALLOWED_SIGNAL_ENGINES: Set[str] = set(["VOLATILITY","AI_MARKET","MULTI_EXCHANGE","RSI_FUTURES"])
+ALLOWED_SIGNAL_ENGINES: Set[str] = set([])
 
 
 def _read_env_any(*keys: str, default: str = "") -> str:
@@ -303,68 +303,6 @@ def tg_send_photo_bytes(png_bytes: bytes, caption_html: str, explicit_chat_id: O
     return any_ok
 
 
-# --- MODUL: SECILI STRATEJI SINYALLERI (VOLATILITY, AI_MARKET, MULTI_EXCHANGE, RSI_FUTURES) ---
-def format_signal_html(sig: Dict[str, Any]) -> str:
-    eng = str(sig.get("engine") or "")
-    base = str(sig.get("base") or "")
-    if eng == "PUMP_ALERT" and isinstance(sig.get("pumpAlertMeta"), dict):
-        m = sig["pumpAlertMeta"]
-        pct = float(m.get("pct") or 0)
-        vol_pct = int(m.get("volPct") or 0)
-        vol_diff = int(m.get("volDiff") or 0)
-        vol_line = f"Volume increased by {vol_diff} ⬆️" if vol_diff >= 0 else f"Volume decreased by {abs(vol_diff)} ⬇️"
-        return (
-            f"🚀 Pump - <b>{_escape_html(base)}/USDT</b> [Binance]\n"
-            f"💰 Price: {_escape_html(_fmt_price(float(m.get('refPrice') or 0)))} ➡️ {_escape_html(_fmt_price(float(m.get('curPrice') or 0)))} ({pct:+.1f}%)\n"
-            f"📊 Volume: {int(m.get('volumeInt') or 0)} ({vol_pct:+d} %)\n"
-            f"{_escape_html(vol_line)}\n"
-            f"Time: {_escape_html(m.get('timeStr') or '')} 🕒\n\n"
-            f"🔗 <a href=\"{_escape_html(m.get('tradeUrl') or '')}\">Pair on Binance.</a>\n\n"
-            f"{_escape_html(m.get('hashtag') or ('$' + base + ' #' + base))}"
-        )
-    direction = str(sig.get("direction") or "LONG")
-    icon = "🟢" if direction == "LONG" else "🔴"
-    if eng == "PUMP_ALERT":
-        icon = "🚀"
-    elif eng == "RSI_FUTURES":
-        icon = "🟢⚡" if direction == "LONG" else "🔴⚡"
-    elif eng == "AI_MARKET":
-        icon = "🤖🟢" if direction == "LONG" else "🤖🔴"
-    details = sig.get("details") if isinstance(sig.get("details"), list) else []
-    body = "\n".join(_escape_html(line) for line in details[:6])
-    return f"{icon} <b>{_escape_html(sig.get('headline') or '')}</b>" + (f"\n\n{body}" if body else "")
-
-
-def process_selected_signals(signals_list: List[Dict[str, Any]], bootstrap_only: bool) -> bool:
-    added = False
-    ordered = sorted(signals_list, key=lambda x: float(x.get("createdAt") or 0))
-    for sig in ordered:
-        sid = str(sig.get("id") or "")
-        eng = str(sig.get("engine") or "")
-        if not sid:
-            continue
-        with STATE_LOCK:
-            if sid in SEEN_SIGNAL_IDS:
-                continue
-            SEEN_SIGNAL_IDS.add(sid)
-            added = True
-        if bootstrap_only:
-            continue
-        if eng not in ALLOWED_SIGNAL_ENGINES:
-            continue
-        html = format_signal_html(sig)
-        if eng == "PUMP_ALERT" and WEB_BASE_URL:
-            sym = str(sig.get("symbol") or "BTCUSDT")
-            try:
-                png = _http_bytes(f"{WEB_BASE_URL}/api/pump-alert/chart?symbol={urllib.parse.quote(sym)}", timeout=10.0)
-                tg_send_photo_bytes(png, html)
-                continue
-            except Exception:
-                pass
-        tg_send_html(html)
-    return added
-
-
 # --- MODUL: AYNI COINDEN 5 SINYAL UYARISI ---
 def process_coin_five_alerts(signals_list: List[Dict[str, Any]], bootstrap_only: bool) -> bool:
     added = False
@@ -612,8 +550,6 @@ def poll_snapshot_once(bootstrap_only: bool = False) -> None:
         pulse_alerts = (data.get("marketDirection") or {}).get("recentPulseAlerts") if isinstance(data.get("marketDirection"), dict) else None
         news = data.get("news")
         changed = False
-        if isinstance(sigs, list) and process_selected_signals(sigs, bootstrap_only):
-            changed = True
         if isinstance(sigs, list) and process_coin_five_alerts(sigs, bootstrap_only):
             changed = True
         if isinstance(trades, list) and process_closed_trades(trades, bootstrap_only):
@@ -643,7 +579,7 @@ def telegram_command_loop() -> None:
     if not BOT_TOKEN:
         return
     offset = 0
-    active_list_text = "Gunun Kazanani (21:00 TR), Kapanan Islemler (TP/SL/Manuel), Acilan Islemler, Ayni Coinden 5 Sinyal, Saatlik 24s En Yuksekler, 23:00 TR TOP 24, Piyasa Nabzi, Binance Haber/Listeleme, Stratejiler (Anormal Volatilite, Yapay Zeka (AI), Tum Borsalar Capraz, Binance Futures RSI (80+/20-))"
+    active_list_text = "Gunun Kazanani (21:00 TR), Kapanan Islemler (TP/SL/Manuel), Acilan Islemler, Ayni Coinden 5 Sinyal, Saatlik 24s En Yuksekler, 23:00 TR TOP 24, Piyasa Nabzi, Binance Haber/Listeleme, Stratejiler (Secili Motor Yok)"
     while True:
         try:
             url = f"https://api.telegram.org/bot{BOT_TOKEN}/getUpdates?timeout=25&offset={offset}"
@@ -678,7 +614,7 @@ class HealthHandler(BaseHTTPRequestHandler):
         payload = {
             "ok": True,
             "mode": FILTER_MODE,
-            "activeNotifications": ["Gunun Kazanani (21:00 TR)","Kapanan Islemler (TP/SL/Manuel)","Acilan Islemler","Ayni Coinden 5 Sinyal","Saatlik 24s En Yuksekler","23:00 TR TOP 24","Piyasa Nabzi","Binance Haber/Listeleme","Stratejiler (Anormal Volatilite, Yapay Zeka (AI), Tum Borsalar Capraz, Binance Futures RSI (80+/20-))"],
+            "activeNotifications": ["Gunun Kazanani (21:00 TR)","Kapanan Islemler (TP/SL/Manuel)","Acilan Islemler","Ayni Coinden 5 Sinyal","Saatlik 24s En Yuksekler","23:00 TR TOP 24","Piyasa Nabzi","Binance Haber/Listeleme","Stratejiler (Secili Motor Yok)"],
             "allowedSignalEngines": sorted(list(ALLOWED_SIGNAL_ENGINES)),
             "tgSentCount": TG_SENT_COUNT,
             "uptimeSec": int(time.time() - BOT_STARTED_AT),
