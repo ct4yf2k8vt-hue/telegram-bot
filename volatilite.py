@@ -1,6 +1,6 @@
 # ==============================================================================
 # CRYPTO RADAR - SADECE DEV HACIM PATLAMALARI (+%2300 VE USTU) TELEGRAM BOTU
-# Uretim: 18:46:29 · Üretim #2
+# Uretim: 19:01:24 · Üretim #2
 # Mod: YALNIZCA +%2300 VE UZERI 5DK HACIM PATLAMALARI
 # Aktif Maddeler: Dev Hacim Patlamalari (+%2300 ve Ustu)
 # ==============================================================================
