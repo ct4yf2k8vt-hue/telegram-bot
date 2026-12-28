@@ -1,8 +1,8 @@
 # ==============================================================================
 # CRYPTO RADAR - SECMELI (SADECE TIKLI OLANLAR) TELEGRAM BOTU
-# Uretim: 21:36:37 · Üretim #15
+# Uretim: 21:47:39 · Üretim #5
 # Mod: YALNIZCA SECILI (TIKLI) BILDIRIMLER
-# Aktif Maddeler: Hicbiri secilmedi
+# Aktif Maddeler: Kapanan Islemler (TP/SL/Manuel)
 # ==============================================================================
 import json
 import os
@@ -25,7 +25,7 @@ MIN_VOLUME_SPIKE_PCT = 2300
 NOTIFY_DAILY_WINNER = False
 NOTIFY_HOURLY_GAINERS = False
 NOTIFY_TOP24_SUMMARY = False
-NOTIFY_TRADE_CLOSED = False
+NOTIFY_TRADE_CLOSED = True
 NOTIFY_TRADE_OPENED = False
 NOTIFY_COIN_FIVE_ALERT = False
 NOTIFY_MARKET_PULSE = False
@@ -308,6 +308,57 @@ def tg_send_photo_bytes(png_bytes: bytes, caption_html: str, explicit_chat_id: O
     return any_ok
 
 
+# --- MODUL: KAPANAN ISLEMLER (TP / SL / MANUEL) ---
+def format_closed_trade_html(tr: Dict[str, Any]) -> str:
+    symbol = str(tr.get("symbol") or "")
+    mode = str(tr.get("mode") or "PAPER")
+    direction = "SHORT" if str(tr.get("direction") or "").upper() == "SHORT" else "LONG"
+    leverage = int(tr.get("leverage") or 1)
+    engine = str(tr.get("engine") or "FUTURES")
+    reason = str(tr.get("closeReason") or "MANUAL").upper()
+    entry_px = float(tr.get("entryPrice") or 0)
+    exit_px = float(tr.get("exitPrice") or tr.get("currentPrice") or entry_px)
+    pnl_usdt = float(tr.get("pnlUsdt") or 0)
+    pnl_pct = float(tr.get("pnlPct") or 0)
+    roe_pct = float(tr.get("roePct") or 0)
+    tp_pct = tr.get("tpPct")
+    sl_pct = tr.get("slPct")
+    opened_at = tr.get("openedAt")
+    closed_at = tr.get("closedAt") or int(time.time() * 1000)
+    icon = "✅" if pnl_usdt >= 0 else "🛑"
+    if reason == "TP":
+        reason_label = f"+%{tp_pct} KÂR AL" if tp_pct is not None else "KÂR AL (TP)"
+    elif reason == "SL":
+        reason_label = f"-%{sl_pct} STOP LOSS" if sl_pct is not None else "STOP LOSS (SL)"
+    else:
+        reason_label = "MANUEL KAPATMA"
+    dur_str = _fmt_duration(opened_at, closed_at)
+    return (
+        f"{icon} <b>İŞLEM KAPANDI ({_escape_html(mode)}) — #{_escape_html(symbol)} {leverage}x {direction} ({_escape_html(reason_label)})</b>\n"
+        f"• Strateji: {_escape_html(engine)} · Süre: {_escape_html(dur_str)}\n"
+        f"• Giriş: ${_fmt_price(entry_px)} ➡️ Çıkış: ${_fmt_price(exit_px)}\n"
+        f"• Net K/Z: <b>{'+' if pnl_usdt >= 0 else ''}${pnl_usdt:.2f}</b> (Fiyat: {'+' if pnl_pct >= 0 else ''}{pnl_pct:.2f}% · {leverage}x ROE: {'+' if roe_pct >= 0 else ''}{roe_pct:.2f}%)"
+    )
+
+
+def process_closed_trades(trades_list: List[Dict[str, Any]], bootstrap_only: bool) -> bool:
+    added = False
+    closed = [t for t in trades_list if isinstance(t, dict) and t.get("status") == "CLOSED"]
+    closed.sort(key=lambda x: float(x.get("closedAt") or x.get("openedAt") or 0))
+    for tr in closed:
+        tid = str(tr.get("id") or "")
+        if not tid:
+            continue
+        with STATE_LOCK:
+            if tid in SEEN_CLOSED_IDS:
+                continue
+            SEEN_CLOSED_IDS.add(tid)
+            added = True
+        if not bootstrap_only:
+            tg_send_html(format_closed_trade_html(tr))
+    return added
+
+
 def poll_snapshot_once(bootstrap_only: bool = False) -> None:
     global LAST_ERROR, LATEST_SNAPSHOT
     if not WEB_SNAPSHOT_URL:
@@ -323,7 +374,8 @@ def poll_snapshot_once(bootstrap_only: bool = False) -> None:
         pulse_alerts = (data.get("marketDirection") or {}).get("recentPulseAlerts") if isinstance(data.get("marketDirection"), dict) else None
         news = data.get("news")
         changed = False
-        pass
+        if isinstance(trades, list) and process_closed_trades(trades, bootstrap_only):
+            changed = True
         if changed:
             _save_state()
         LAST_ERROR = ""
@@ -343,7 +395,7 @@ def telegram_command_loop() -> None:
     if not BOT_TOKEN:
         return
     offset = 0
-    active_list_text = "Secili Yok"
+    active_list_text = "Kapanan Islemler (TP/SL/Manuel)"
     while True:
         try:
             url = f"https://api.telegram.org/bot{BOT_TOKEN}/getUpdates?timeout=25&offset={offset}"
@@ -376,7 +428,7 @@ class HealthHandler(BaseHTTPRequestHandler):
         payload = {
             "ok": True,
             "mode": FILTER_MODE,
-            "activeNotifications": [],
+            "activeNotifications": ["Kapanan Islemler (TP/SL/Manuel)"],
             "allowedSignalEngines": sorted(list(ALLOWED_SIGNAL_ENGINES)),
             "tgSentCount": TG_SENT_COUNT,
             "uptimeSec": int(time.time() - BOT_STARTED_AT),
