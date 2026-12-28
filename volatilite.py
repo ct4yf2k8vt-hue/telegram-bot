@@ -1,8 +1,8 @@
 # ==============================================================================
-# CRYPTO RADAR - SADECE DEV HACIM PATLAMALARI (+%2300 VE USTU) TELEGRAM BOTU
-# Uretim: 19:01:24 · Üretim #2
-# Mod: YALNIZCA +%2300 VE UZERI 5DK HACIM PATLAMALARI
-# Aktif Maddeler: Dev Hacim Patlamalari (+%2300 ve Ustu)
+# CRYPTO RADAR - SECMELI (SADECE TIKLI OLANLAR) TELEGRAM BOTU
+# Uretim: 20:59:19 · Üretim #2
+# Mod: YALNIZCA SECILI (TIKLI) BILDIRIMLER
+# Aktif Maddeler: Hicbiri secilmedi
 # ==============================================================================
 import json
 import os
@@ -19,8 +19,8 @@ from typing import Any, Dict, List, Optional, Set
 # ==============================================================================
 # SECILI BILDIRIM FILTRESI (YALNIZCA TIKLI OLANLAR True OLARAK URETILDI)
 # ==============================================================================
-FILTER_MODE = "HIGH_VOL_2300"
-NOTIFY_HIGH_VOL_2300 = True
+FILTER_MODE = "SELECTED"
+NOTIFY_HIGH_VOL_2300 = False
 MIN_VOLUME_SPIKE_PCT = 2300
 NOTIFY_DAILY_WINNER = False
 NOTIFY_HOURLY_GAINERS = False
@@ -308,133 +308,6 @@ def tg_send_photo_bytes(png_bytes: bytes, caption_html: str, explicit_chat_id: O
     return any_ok
 
 
-# --- MODUL: DEV HACIM PATLAMALARI (+%2300 VE USTU) ---
-def _extract_high_vol_2300_candidates(high_vol_list: Any, signals_list: Any) -> List[Dict[str, Any]]:
-    merged: Dict[str, Dict[str, Any]] = {}
-    if isinstance(high_vol_list, list):
-        for item in high_vol_list:
-            if not isinstance(item, dict):
-                continue
-            vol_pct = float(item.get("volPct") or 0)
-            if vol_pct < MIN_VOLUME_SPIKE_PCT:
-                continue
-            sym = str(item.get("symbol") or "").upper()
-            if not sym:
-                continue
-            merged[sym] = item
-
-    if isinstance(signals_list, list):
-        for sig in signals_list:
-            if not isinstance(sig, dict) or sig.get("engine") != "PUMP_ALERT":
-                continue
-            m = sig.get("pumpAlertMeta")
-            if not isinstance(m, dict):
-                continue
-            vol_pct = float(m.get("volPct") or 0)
-            if vol_pct < MIN_VOLUME_SPIKE_PCT:
-                continue
-            sym = str(sig.get("symbol") or "").upper()
-            if not sym:
-                continue
-            created_at = float(sig.get("createdAt") or 0)
-            prev = merged.get(sym)
-            if prev and float(prev.get("lockedAt") or 0) >= created_at:
-                continue
-            base = str(sig.get("base") or sym.replace("USDT", ""))
-            merged[sym] = {
-                "base": base,
-                "symbol": sym,
-                "refPrice": float(m.get("refPrice") or sig.get("entryPrice") or 0),
-                "curPrice": float(m.get("curPrice") or sig.get("currentPrice") or 0),
-                "livePrice": float(sig.get("currentPrice") or m.get("curPrice") or 0),
-                "pct": float(m.get("pct") or sig.get("changePct") or 0),
-                "volumeInt": int(m.get("volumeInt") or 0),
-                "volPct": int(round(vol_pct)),
-                "volDiff": int(m.get("volDiff") or 0),
-                "alertCount": int(sig.get("alertCount") or 1),
-                "timeStr": str(m.get("timeStr") or ""),
-                "tradeUrl": str(m.get("tradeUrl") or f"https://www.binance.com/en/trade/{base}_USDT"),
-                "hashtag": str(m.get("hashtag") or ("$" + base + " #" + base)),
-                "lockedAt": int(created_at),
-                "lastSignalId": str(sig.get("id") or ""),
-            }
-
-    items = list(merged.values())
-    items.sort(key=lambda x: float(x.get("lockedAt") or 0))
-    return items
-
-
-def format_high_vol_2300_html(item: Dict[str, Any]) -> str:
-    base = str(item.get("base") or "")
-    pct = float(item.get("pct") or 0)
-    vol_pct = int(item.get("volPct") or 0)
-    vol_diff = int(item.get("volDiff") or 0)
-    alert_count = int(item.get("alertCount") or 1)
-    count_badge = f" [{alert_count}x]" if alert_count > 1 else ""
-    vol_line = f"Volume increased by {vol_diff} ⬆️" if vol_diff >= 0 else f"Volume decreased by {abs(vol_diff)} ⬇️"
-    return (
-        f"📊 <b>DEV HACİM PATLAMASI (+2300%+)</b>\n"
-        f"🚀 Pump - <b>{_escape_html(base)}/USDT</b> [Binance]{count_badge}\n"
-        f"💰 Price: {_escape_html(_fmt_price(float(item.get('refPrice') or 0)))} ➡️ {_escape_html(_fmt_price(float(item.get('curPrice') or 0)))} ({pct:+.1f}%)\n"
-        f"📊 Volume: {int(item.get('volumeInt') or 0)} (<b>{vol_pct:+d} %</b>)\n"
-        f"{_escape_html(vol_line)}\n"
-        f"Time: {_escape_html(item.get('timeStr') or '')} 🕒\n\n"
-        f"🔗 <a href=\"{_escape_html(item.get('tradeUrl') or '')}\">Pair on Binance.</a>\n\n"
-        f"{_escape_html(item.get('hashtag') or ('$' + base + ' #' + base))}"
-    )
-
-
-def build_latest_high_vol_summary_html() -> str:
-    items = _extract_high_vol_2300_candidates(
-        LATEST_SNAPSHOT.get("highVolPumpAlerts"),
-        LATEST_SNAPSHOT.get("signals"),
-    )
-    if not items:
-        return "📊 Henüz +%2300 ve üzeri 5dk hacim patlaması kaydı yok."
-    recent = list(reversed(items))[:10]
-    lines = [f"📊 <b>DEV HACİM PATLAMALARI (+%2300 VE ÜSTÜ · Son {len(recent)})</b>\n"]
-    for idx, it in enumerate(recent, 1):
-        lines.append(
-            f"{idx}. 🚀 <b>#{_escape_html(it.get('base') or '')}</b> · Fiyat {float(it.get('pct') or 0):+.1f}% · "
-            f"Hacim <b>+{int(it.get('volPct') or 0)} %</b> (Vol: {int(it.get('volumeInt') or 0)})"
-        )
-    return "\n".join(lines)
-
-
-def process_high_vol_2300(high_vol_list: Any, signals_list: Any, bootstrap_only: bool) -> bool:
-    added = False
-    candidates = _extract_high_vol_2300_candidates(high_vol_list, signals_list)
-    for item in candidates:
-        sym = str(item.get("symbol") or "").upper()
-        sid = str(item.get("lastSignalId") or "")
-        locked_at = int(item.get("lockedAt") or 0)
-        vol_pct = int(item.get("volPct") or 0)
-        dedup_key = sid if sid else f"{sym}:{locked_at}:{vol_pct}"
-        with STATE_LOCK:
-            if dedup_key in SEEN_HIGH_VOL_KEYS:
-                continue
-            already_sent_by_pump_alert = (
-                NOTIFY_SIGNALS_ENABLED
-                and ("PUMP_ALERT" in ALLOWED_SIGNAL_ENGINES)
-                and bool(sid)
-                and (sid in SEEN_SIGNAL_IDS)
-            )
-            SEEN_HIGH_VOL_KEYS.add(dedup_key)
-            added = True
-        if bootstrap_only or already_sent_by_pump_alert:
-            continue
-        html = format_high_vol_2300_html(item)
-        if WEB_BASE_URL and sym:
-            try:
-                png = _http_bytes(f"{WEB_BASE_URL}/api/pump-alert/chart?symbol={urllib.parse.quote(sym)}", timeout=10.0)
-                tg_send_photo_bytes(png, html)
-                continue
-            except Exception:
-                pass
-        tg_send_html(html)
-    return added
-
-
 def poll_snapshot_once(bootstrap_only: bool = False) -> None:
     global LAST_ERROR, LATEST_SNAPSHOT
     if not WEB_SNAPSHOT_URL:
@@ -450,8 +323,7 @@ def poll_snapshot_once(bootstrap_only: bool = False) -> None:
         pulse_alerts = (data.get("marketDirection") or {}).get("recentPulseAlerts") if isinstance(data.get("marketDirection"), dict) else None
         news = data.get("news")
         changed = False
-        if process_high_vol_2300(high_vol_alerts, sigs, bootstrap_only):
-            changed = True
+        pass
         if changed:
             _save_state()
         LAST_ERROR = ""
@@ -471,7 +343,7 @@ def telegram_command_loop() -> None:
     if not BOT_TOKEN:
         return
     offset = 0
-    active_list_text = "Dev Hacim Patlamalari (+%2300 ve Ustu)"
+    active_list_text = "Secili Yok"
     while True:
         try:
             url = f"https://api.telegram.org/bot{BOT_TOKEN}/getUpdates?timeout=25&offset={offset}"
@@ -492,11 +364,9 @@ def telegram_command_loop() -> None:
                             f"⚡ <b>Seçmeli Telegram Bildirim Botu Aktif ({FILTER_MODE})</b>\n"
                             f"• Yalnızca Seçili Maddeler: <b>{_escape_html(active_list_text)}</b>\n"
                             f"• Gönderilen Toplam Mesaj: {TG_SENT_COUNT}\n"
-                            f"• Komutlar: /durum · /test · /devhacim",
+                            f"• Komutlar: /durum · /test",
                             explicit_chat_id=cid or None,
                         )
-                    elif cmd == "/devhacim":
-                        tg_send_html(build_latest_high_vol_summary_html(), explicit_chat_id=cid or None)
         except Exception:
             time.sleep(5.0)
 
@@ -506,7 +376,7 @@ class HealthHandler(BaseHTTPRequestHandler):
         payload = {
             "ok": True,
             "mode": FILTER_MODE,
-            "activeNotifications": ["Dev Hacim Patlamalari (+%2300 ve Ustu)"],
+            "activeNotifications": [],
             "allowedSignalEngines": sorted(list(ALLOWED_SIGNAL_ENGINES)),
             "tgSentCount": TG_SENT_COUNT,
             "uptimeSec": int(time.time() - BOT_STARTED_AT),
