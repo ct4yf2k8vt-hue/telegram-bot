@@ -1,6 +1,6 @@
 # ==============================================================================
 # CRYPTO RADAR - SECMELI (SADECE TIKLI OLANLAR) TELEGRAM BOTU
-# Uretim: 21:22:36 · Üretim #6
+# Uretim: 21:36:37 · Üretim #15
 # Mod: YALNIZCA SECILI (TIKLI) BILDIRIMLER
 # Aktif Maddeler: Hicbiri secilmedi
 # ==============================================================================
