@@ -1,8 +1,8 @@
 # ==============================================================================
 # CRYPTO RADAR - SECMELI (SADECE TIKLI OLANLAR) TELEGRAM BOTU
-# Uretim: 21:54:38 · Üretim #5
+# Uretim: 22:09:46 · Üretim #4
 # Mod: YALNIZCA SECILI (TIKLI) BILDIRIMLER
-# Aktif Maddeler: Kapanan Islemler (TP/SL/Manuel)
+# Aktif Maddeler: 3. Ekleme Bildirimi | Kapanan Islemler (TP/SL/Manuel)
 # ==============================================================================
 import json
 import os
@@ -22,6 +22,8 @@ from typing import Any, Dict, List, Optional, Set
 FILTER_MODE = "SELECTED"
 NOTIFY_HIGH_VOL_2300 = False
 MIN_VOLUME_SPIKE_PCT = 2300
+NOTIFY_DCA_ALERT = True
+DCA_ALERT_AT_COUNT = 3
 NOTIFY_DAILY_WINNER = False
 NOTIFY_HOURLY_GAINERS = False
 NOTIFY_TOP24_SUMMARY = False
@@ -91,6 +93,7 @@ SEEN_SIGNAL_IDS: Set[str] = set()
 SEEN_HIGH_VOL_KEYS: Set[str] = set()
 SEEN_CLOSED_IDS: Set[str] = set()
 SEEN_OPENED_IDS: Set[str] = set()
+SEEN_DCA_ALERT_KEYS: Set[str] = set()
 SEEN_PULSE_IDS: Set[str] = set()
 SEEN_NEWS_IDS: Set[str] = set()
 COIN_SIGNAL_TRACKER: Dict[str, List[Dict[str, Any]]] = {}
@@ -118,6 +121,7 @@ def _load_state() -> None:
             ("seenHighVol", SEEN_HIGH_VOL_KEYS),
             ("seenClosed", SEEN_CLOSED_IDS),
             ("seenOpened", SEEN_OPENED_IDS),
+            ("seenDcaAlerts", SEEN_DCA_ALERT_KEYS),
             ("seenPulse", SEEN_PULSE_IDS),
             ("seenNews", SEEN_NEWS_IDS),
             ("coinFiveSent", COIN_FIVE_SENT),
@@ -148,6 +152,7 @@ def _save_state() -> None:
                 "seenHighVol": list(SEEN_HIGH_VOL_KEYS)[-4000:],
                 "seenClosed": list(SEEN_CLOSED_IDS)[-4000:],
                 "seenOpened": list(SEEN_OPENED_IDS)[-4000:],
+                "seenDcaAlerts": list(SEEN_DCA_ALERT_KEYS)[-4000:],
                 "seenPulse": list(SEEN_PULSE_IDS)[-1000:],
                 "seenNews": list(SEEN_NEWS_IDS)[-1000:],
                 "coinFiveSent": list(COIN_FIVE_SENT)[-1000:],
@@ -325,6 +330,14 @@ def format_closed_trade_html(tr: Dict[str, Any]) -> str:
     sl_pct = tr.get("slPct")
     opened_at = tr.get("openedAt")
     closed_at = tr.get("closedAt") or int(time.time() * 1000)
+    dca_cnt = max(0, int(round(float(tr.get("dcaAddCount") or 0))))
+    dca_line = ""
+    if dca_cnt > 0:
+        dca_txt = f"{dca_cnt} eklemeyle kazandı" if pnl_usdt > 0 else f"{dca_cnt} eklemeyle kapandı"
+        dca_line = f"\n• Ekleme: <b>{_escape_html(dca_txt)}</b>"
+    elif tr.get("topGainerDropDcaActive"):
+        dca_txt = "Eklemesiz kazandı" if pnl_usdt > 0 else "Eklemesiz (0)"
+        dca_line = f"\n• Ekleme: <b>{_escape_html(dca_txt)}</b>"
     icon = "✅" if pnl_usdt >= 0 else "🛑"
     if reason == "TP":
         reason_label = f"+%{tp_pct} KÂR AL" if tp_pct is not None else "KÂR AL (TP)"
@@ -335,7 +348,7 @@ def format_closed_trade_html(tr: Dict[str, Any]) -> str:
     dur_str = _fmt_duration(opened_at, closed_at)
     return (
         f"{icon} <b>İŞLEM KAPANDI ({_escape_html(mode)}) — #{_escape_html(symbol)} {leverage}x {direction} ({_escape_html(reason_label)})</b>\n"
-        f"• Strateji: {_escape_html(engine)} · Süre: {_escape_html(dur_str)}\n"
+        f"• Strateji: {_escape_html(engine)} · Süre: {_escape_html(dur_str)}{dca_line}\n"
         f"• Giriş: ${_fmt_price(entry_px)} ➡️ Çıkış: ${_fmt_price(exit_px)}\n"
         f"• Net K/Z: <b>{'+' if pnl_usdt >= 0 else ''}${pnl_usdt:.2f}</b> (Fiyat: {'+' if pnl_pct >= 0 else ''}{pnl_pct:.2f}% · {leverage}x ROE: {'+' if roe_pct >= 0 else ''}{roe_pct:.2f}%)"
     )
@@ -346,7 +359,7 @@ def process_closed_trades(trades_list: List[Dict[str, Any]], bootstrap_only: boo
     closed = [t for t in trades_list if isinstance(t, dict) and t.get("status") == "CLOSED"]
     closed.sort(key=lambda x: float(x.get("closedAt") or x.get("openedAt") or 0))
     for tr in closed:
-        tid = str(tr.get("id") or "")
+        tid = str(tr.get("id") or f"{tr.get('symbol')}_{tr.get('closedAt') or tr.get('openedAt') or ''}")
         if not tid:
             continue
         with STATE_LOCK:
@@ -356,6 +369,63 @@ def process_closed_trades(trades_list: List[Dict[str, Any]], bootstrap_only: boo
             added = True
         if not bootstrap_only:
             tg_send_html(format_closed_trade_html(tr))
+    return added
+
+
+# --- MODUL: EKLEME (DCA) SAYISI BILDIRIMI (SADECE TELEGRAM) ---
+def _get_live_dca_alert_target(snapshot_data: Dict[str, Any]) -> int:
+    try:
+        sc = snapshot_data.get("strategyConfig") if isinstance(snapshot_data, dict) else None
+        tf = sc.get("telegramFilter") if isinstance(sc, dict) else None
+        raw = tf.get("dcaAlertAtCount") if isinstance(tf, dict) else None
+        if raw is not None:
+            n = int(round(float(raw)))
+            if 1 <= n <= 1000:
+                return n
+    except Exception:
+        pass
+    return max(1, min(1000, int(DCA_ALERT_AT_COUNT)))
+
+
+def process_dca_alerts(trades_list: List[Dict[str, Any]], snapshot_data: Dict[str, Any], bootstrap_only: bool) -> bool:
+    added = False
+    target_count = _get_live_dca_alert_target(snapshot_data)
+    for tr in trades_list:
+        if not isinstance(tr, dict):
+            continue
+        if str(tr.get("status") or "").upper() != "OPEN":
+            continue
+        dca_cnt = max(0, int(round(float(tr.get("dcaAddCount") or 0))))
+        if dca_cnt < target_count:
+            continue
+        tid = str(tr.get("id") or f"{tr.get('symbol')}_{tr.get('openedAt') or ''}")
+        if not tid:
+            continue
+        alert_key = f"{tid}:dca{target_count}"
+        with STATE_LOCK:
+            if alert_key in SEEN_DCA_ALERT_KEYS:
+                continue
+            SEEN_DCA_ALERT_KEYS.add(alert_key)
+            added = True
+        if not bootstrap_only:
+            symbol = str(tr.get("symbol") or "")
+            mode = str(tr.get("mode") or "PAPER")
+            direction = "SHORT" if str(tr.get("direction") or "").upper() == "SHORT" else "LONG"
+            leverage = int(tr.get("leverage") or 1)
+            margin_usdt = float(tr.get("marginUsdt") or 0)
+            entry_px = float(tr.get("entryPrice") or 0)
+            target_px = float(tr.get("targetPrice") or 0)
+            roe_pct = float(tr.get("roePct") or 0)
+            tp_roe = tr.get("topGainerDropTpPct")
+            tp_label = f"TP (+%{tp_roe} ROE)" if tp_roe is not None else "TP"
+            target_str = f"${_fmt_price(target_px)}" if target_px > 0 else "—"
+            tg_send_html(
+                f"🔔 <b>{target_count}. EKLEME YAPILDI ({_escape_html(mode)} · #{_escape_html(symbol)} {direction})</b>\n"
+                f"• Ekleme Sayısı: <b>{dca_cnt}. ekleme</b>\n"
+                f"• Toplam Teminat: <b>${margin_usdt:.2f}</b> ({leverage}x)\n"
+                f"• Yeni Ort. Giriş: ${_fmt_price(entry_px)} · Anlık ROE: {'+' if roe_pct >= 0 else ''}{roe_pct:.2f}%\n"
+                f"🎯 {tp_label}: <b>{target_str}</b>"
+            )
     return added
 
 
@@ -376,6 +446,8 @@ def poll_snapshot_once(bootstrap_only: bool = False) -> None:
         changed = False
         if isinstance(trades, list) and process_closed_trades(trades, bootstrap_only):
             changed = True
+        if isinstance(trades, list) and process_dca_alerts(trades, data, bootstrap_only):
+            changed = True
         if changed:
             _save_state()
         LAST_ERROR = ""
@@ -395,7 +467,7 @@ def telegram_command_loop() -> None:
     if not BOT_TOKEN:
         return
     offset = 0
-    active_list_text = "Kapanan Islemler (TP/SL/Manuel)"
+    active_list_text = "3. Ekleme Bildirimi, Kapanan Islemler (TP/SL/Manuel)"
     while True:
         try:
             url = f"https://api.telegram.org/bot{BOT_TOKEN}/getUpdates?timeout=25&offset={offset}"
@@ -428,7 +500,7 @@ class HealthHandler(BaseHTTPRequestHandler):
         payload = {
             "ok": True,
             "mode": FILTER_MODE,
-            "activeNotifications": ["Kapanan Islemler (TP/SL/Manuel)"],
+            "activeNotifications": ["3. Ekleme Bildirimi","Kapanan Islemler (TP/SL/Manuel)"],
             "allowedSignalEngines": sorted(list(ALLOWED_SIGNAL_ENGINES)),
             "tgSentCount": TG_SENT_COUNT,
             "uptimeSec": int(time.time() - BOT_STARTED_AT),
